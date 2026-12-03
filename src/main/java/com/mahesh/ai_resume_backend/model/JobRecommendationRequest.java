@@ -1,8 +1,14 @@
 package com.mahesh.ai_resume_backend.model;
 
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
 public class JobRecommendationRequest {
 
+    @Size(max = 200000, message = "Resume text exceeds maximum allowed length.")
     private String resumeText;
+
+    @Positive(message = "Resume ID must be a positive number.")
     private Long resumeId;
 
     public JobRecommendationRequest() {

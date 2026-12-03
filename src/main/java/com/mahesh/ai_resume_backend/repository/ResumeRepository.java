@@ -21,9 +21,4 @@ public interface ResumeRepository extends JpaRepository<Resume, Long> {
 
     @Query("SELECT r FROM Resume r WHERE r.id = :id AND r.user.id = :userId")
     Optional<Resume> findByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
-
-    List<Resume> findByResumeNameIgnoreCaseOrderByIdAsc(String resumeName);
-
-    List<Resume> findAllByOrderByIdAsc();
 }
-

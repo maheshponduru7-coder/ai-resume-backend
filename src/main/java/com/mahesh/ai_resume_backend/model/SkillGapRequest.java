@@ -1,9 +1,17 @@
 package com.mahesh.ai_resume_backend.model;
 
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+
 public class SkillGapRequest {
 
+    @Size(max = 200000, message = "Resume text exceeds maximum allowed length.")
     private String resumeText;
+
+    @Size(max = 100, message = "Target role must not exceed 100 characters.")
     private String targetRole;
+
+    @Positive(message = "Resume ID must be a positive number.")
     private Long resumeId;
 
     public SkillGapRequest() {

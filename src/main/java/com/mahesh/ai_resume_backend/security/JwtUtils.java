@@ -23,6 +23,7 @@ import io.jsonwebtoken.security.SecurityException;
 public class JwtUtils {
 
     private static final Logger logger = LoggerFactory.getLogger(JwtUtils.class);
+    private static final String DEFAULT_DEV_SECRET = "ai_resume_analyzer_super_secure_jwt_secret_token_key_2026_minimum_256_bits";
 
     private final SecretKey key;
     private final long jwtExpirationMs;
@@ -30,6 +31,15 @@ public class JwtUtils {
     public JwtUtils(
             @Value("${jwt.secret:ai_resume_analyzer_super_secure_jwt_secret_token_key_2026_minimum_256_bits}") String jwtSecret,
             @Value("${jwt.expiration-ms:86400000}") long jwtExpirationMs) {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT secret must not be empty");
+        }
+        if (jwtExpirationMs <= 0) {
+            throw new IllegalStateException("JWT expiration time must be positive");
+        }
+        if (DEFAULT_DEV_SECRET.equals(jwtSecret)) {
+            logger.warn("Using default development JWT secret. Set JWT_SECRET environment variable in production.");
+        }
         this.jwtExpirationMs = jwtExpirationMs;
         this.key = buildSecretKey(jwtSecret);
     }

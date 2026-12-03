@@ -1,11 +1,25 @@
 package com.mahesh.ai_resume_backend.model;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public class ResumeCompareRequest {
 
+    @NotBlank(message = "Original resume text cannot be empty. Please upload or provide the previous resume.")
+    @Size(max = 200000, message = "Original resume text exceeds maximum allowed length.")
     private String oldResumeText;
+
+    @NotBlank(message = "Updated resume text cannot be empty. Please upload or provide the updated resume.")
+    @Size(max = 200000, message = "Updated resume text exceeds maximum allowed length.")
     private String newResumeText;
+
+    @Size(max = 255, message = "Original resume name must not exceed 255 characters.")
     private String oldResumeName;
+
+    @Size(max = 255, message = "Updated resume name must not exceed 255 characters.")
     private String newResumeName;
+
+    @Size(max = 50000, message = "Job description exceeds maximum allowed length.")
     private String jobDescription;
 
     public ResumeCompareRequest() {

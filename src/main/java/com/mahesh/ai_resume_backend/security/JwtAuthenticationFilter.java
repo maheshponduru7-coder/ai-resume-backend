@@ -40,20 +40,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jwt = parseJwt(request);
             if (jwt != null && jwtUtils.validateToken(jwt)) {
                 String username = jwtUtils.getUsernameFromToken(jwt);
+                Long tokenUserId = jwtUtils.getUserIdFromToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities()
-                        );
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                boolean accountValid = userDetails.isEnabled()
+                        && userDetails.isAccountNonLocked()
+                        && userDetails.isAccountNonExpired()
+                        && userDetails.isCredentialsNonExpired();
+                boolean userIdMatches = !(userDetails instanceof UserPrincipal principal)
+                        || tokenUserId == null
+                        || tokenUserId.equals(principal.getId());
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                if (accountValid && userIdMatches) {
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                    userDetails,
+                                    null,
+                                    userDetails.getAuthorities()
+                            );
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    SecurityContextHolder.clearContext();
+                    logger.warn("Rejected JWT authentication due to mismatched or inactive principal state");
+                }
             }
         } catch (Exception e) {
-            logger.error("Cannot set user authentication: {}", e.getMessage());
+            SecurityContextHolder.clearContext();
+            logger.warn("Unable to authenticate JWT request: {}", e.getClass().getSimpleName());
         }
 
         filterChain.doFilter(request, response);

@@ -6,14 +6,17 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import com.mahesh.ai_resume_backend.dto.ResumeSaveRequest;
 import com.mahesh.ai_resume_backend.model.AtsResult;
 import com.mahesh.ai_resume_backend.model.JobDescriptionRequest;
 import com.mahesh.ai_resume_backend.model.JobRecommendationRequest;
@@ -36,10 +39,16 @@ import com.mahesh.ai_resume_backend.service.ResumeCompareService;
 import com.mahesh.ai_resume_backend.service.ResumeImprovementService;
 import com.mahesh.ai_resume_backend.service.SkillGapService;
 import com.mahesh.ai_resume_backend.service.SkillService;
+import com.mahesh.ai_resume_backend.util.FileValidationUtils;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
 @RestController
-@CrossOrigin(origins = "*")
+@Validated
 public class ResumeController {
+
+    private static final int MAX_RESUME_TEXT_LENGTH = 200000;
 
     private final SkillService skillService;
     private final JobMatchingService jobMatchingService;
@@ -73,34 +82,43 @@ public class ResumeController {
     }
 
     @PostMapping("/api/resume/analyze")
-    public ResumeAnalysisResponse analyzeResume(
-            @RequestBody String resumeText) {
+    public ResponseEntity<?> analyzeResume(
+            @RequestBody(required = false) String resumeText) {
+
+        if (resumeText == null || resumeText.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Resume text cannot be empty."));
+        }
+        if (resumeText.length() > MAX_RESUME_TEXT_LENGTH) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Resume text exceeds maximum allowed length of 200,000 characters."));
+        }
 
         List<String> skills = skillService.detectSkills(resumeText);
 
-        return new ResumeAnalysisResponse(
+        return ResponseEntity.ok(new ResumeAnalysisResponse(
                 skills,
                 skills.size(),
-                "Resume analyzed successfully");
+                "Resume analyzed successfully"));
     }
 
     @PostMapping("/api/resume/match")
-    public Map<String, Object> matchResume(
-            @RequestBody JobDescriptionRequest request) {
+    public ResponseEntity<?> matchResume(
+            @Valid @RequestBody JobDescriptionRequest request) {
 
-        return jobMatchingService.analyze(
+        if (request.getJobDescription() == null || request.getJobDescription().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Job description cannot be empty."));
+        }
+
+        return ResponseEntity.ok(jobMatchingService.analyze(
                 request.getResumeText(),
-                request.getJobDescription());
+                request.getJobDescription()));
     }
 
     @PostMapping("/api/resume/ats-check")
     public ResponseEntity<?> checkAtsScore(
-            @RequestBody JobDescriptionRequest request) {
-
-        if (request == null || request.getResumeText() == null || request.getResumeText().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Resume text cannot be empty. Please upload or provide a resume with readable text."));
-        }
+            @Valid @RequestBody JobDescriptionRequest request) {
 
         AtsResult result = atsService.analyzeAts(request.getResumeText(), request.getJobDescription());
         return ResponseEntity.ok(result);
@@ -108,12 +126,7 @@ public class ResumeController {
 
     @PostMapping("/api/resume/suggestions")
     public ResponseEntity<?> getImprovementSuggestions(
-            @RequestBody JobDescriptionRequest request) {
-
-        if (request == null || request.getResumeText() == null || request.getResumeText().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Resume text cannot be empty. Please upload or provide a resume with readable text."));
-        }
+            @Valid @RequestBody JobDescriptionRequest request) {
 
         ResumeImprovementResponse response = resumeImprovementService.generateSuggestions(
                 request.getResumeText(), request.getJobDescription());
@@ -122,20 +135,10 @@ public class ResumeController {
 
     @PostMapping("/api/resume/compare")
     public ResponseEntity<?> compareResumes(
-            @RequestBody ResumeCompareRequest request) {
+            @Valid @RequestBody ResumeCompareRequest request) {
 
-        if (request == null) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Comparison request body cannot be null."));
-        }
-        if (request.getOldResumeText() == null || request.getOldResumeText().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Original resume text cannot be empty. Please upload or provide the previous resume."));
-        }
-        if (request.getNewResumeText() == null || request.getNewResumeText().trim().isEmpty()) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Updated resume text cannot be empty. Please upload or provide the updated resume."));
-        }
+        request.setOldResumeName(FileValidationUtils.sanitizeFileName(request.getOldResumeName()));
+        request.setNewResumeName(FileValidationUtils.sanitizeFileName(request.getNewResumeName()));
 
         ResumeCompareResponse response = resumeCompareService.compareResumes(request);
         return ResponseEntity.ok(response);
@@ -143,17 +146,11 @@ public class ResumeController {
 
     @PostMapping("/api/resume/recommend-jobs")
     public ResponseEntity<?> recommendJobs(
-            @RequestBody JobRecommendationRequest request,
+            @Valid @RequestBody JobRecommendationRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-
-        if (request == null) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Request body cannot be null."));
-        }
 
         String textToAnalyze = request.getResumeText();
 
-        // If resumeId is provided and user is authenticated, retrieve user's resume
         if (request.getResumeId() != null) {
             if (principal == null) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
@@ -180,17 +177,11 @@ public class ResumeController {
 
     @PostMapping("/api/resume/skill-gap")
     public ResponseEntity<?> analyzeSkillGap(
-            @RequestBody SkillGapRequest request,
+            @Valid @RequestBody SkillGapRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-
-        if (request == null) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "message", "Request body cannot be null."));
-        }
 
         String textToAnalyze = request.getResumeText();
 
-        // If resumeId is provided and user is authenticated, retrieve user's resume with data isolation
         if (request.getResumeId() != null) {
             if (principal == null) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
@@ -215,9 +206,30 @@ public class ResumeController {
         return ResponseEntity.ok(response);
     }
 
+    @PostMapping("/api/resume/validate-pdf")
+    public ResponseEntity<?> validatePdfUpload(
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal UserPrincipal principal) {
+
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required to upload or validate PDF files."));
+        }
+
+        FileValidationUtils.validatePdfUpload(file);
+        String sanitizedName = FileValidationUtils.sanitizeFileName(file.getOriginalFilename());
+
+        return ResponseEntity.ok(Map.of(
+                "valid", true,
+                "fileName", sanitizedName,
+                "sizeBytes", file.getSize(),
+                "message", "PDF file validated successfully."
+        ));
+    }
+
     @PostMapping("/api/resume/save")
     public ResponseEntity<?> saveResume(
-            @RequestBody Resume resume,
+            @Valid @RequestBody ResumeSaveRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
 
         if (principal == null) {
@@ -231,38 +243,41 @@ public class ResumeController {
                     .body(Map.of("message", "Authenticated user not found."));
         }
 
-        String name = resume.getResumeName();
-        if (name == null || name.trim().isEmpty()) {
+        String name = FileValidationUtils.sanitizeFileName(request.getResumeName());
+        if (name == null || name.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Resume name cannot be empty"));
         }
-
-        name = name.trim();
 
         // Scope lookup strictly to the authenticated user's resumes
         List<Resume> userMatches =
                 resumeRepository.findByUserIdAndResumeNameIgnoreCaseOrderByIdAsc(user.getId(), name);
 
         if (userMatches.isEmpty()) {
-            resume.setResumeName(name);
-            resume.setUser(user);
-            Resume saved = resumeRepository.save(resume);
+            Resume newResume = new Resume();
+            newResume.setResumeName(name);
+            newResume.setSkills(request.getSkills());
+            newResume.setResumeData(request.getResumeData());
+            newResume.setAtsScore(request.getAtsScore());
+            newResume.setMatchPercentage(request.getMatchPercentage());
+            newResume.setUser(user);
+            Resume saved = resumeRepository.save(newResume);
             return ResponseEntity.ok(saved);
         }
 
-        // Update the existing record for this user
+        // Update the existing record for this user only
         Resume existing = userMatches.get(0);
         existing.setResumeName(name);
-        if (resume.getSkills() != null) {
-            existing.setSkills(resume.getSkills());
+        if (request.getSkills() != null) {
+            existing.setSkills(request.getSkills());
         }
-        if (resume.getResumeData() != null) {
-            existing.setResumeData(resume.getResumeData());
+        if (request.getResumeData() != null) {
+            existing.setResumeData(request.getResumeData());
         }
-        if (resume.getAtsScore() != null) {
-            existing.setAtsScore(resume.getAtsScore());
+        if (request.getAtsScore() != null) {
+            existing.setAtsScore(request.getAtsScore());
         }
-        if (resume.getMatchPercentage() != null) {
-            existing.setMatchPercentage(resume.getMatchPercentage());
+        if (request.getMatchPercentage() != null) {
+            existing.setMatchPercentage(request.getMatchPercentage());
         }
 
         // Remove any redundant duplicates for this user only
@@ -276,7 +291,7 @@ public class ResumeController {
 
     @PostMapping("/api/resume/builder/save")
     public ResponseEntity<?> saveBuilderResume(
-            @RequestBody Resume resume,
+            @Valid @RequestBody ResumeSaveRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
 
         if (principal == null) {
@@ -290,15 +305,14 @@ public class ResumeController {
                     .body(Map.of("message", "Authenticated user not found."));
         }
 
-        String name = resume.getResumeName();
-        if (name == null || name.trim().isEmpty()) {
+        String name = FileValidationUtils.sanitizeFileName(request.getResumeName());
+        if (name == null || name.isBlank()) {
             name = "Untitled Resume";
         }
-        name = name.trim();
 
         Resume target;
-        if (resume.getId() != null) {
-            target = resumeRepository.findByIdAndUserId(resume.getId(), user.getId()).orElse(null);
+        if (request.getId() != null) {
+            target = resumeRepository.findByIdAndUserId(request.getId(), user.getId()).orElse(null);
             if (target == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("message", "Resume not found or access denied."));
@@ -309,13 +323,13 @@ public class ResumeController {
         }
 
         target.setResumeName(name);
-        target.setSkills(resume.getSkills());
-        target.setResumeData(resume.getResumeData());
-        if (resume.getAtsScore() != null) {
-            target.setAtsScore(resume.getAtsScore());
+        target.setSkills(request.getSkills());
+        target.setResumeData(request.getResumeData());
+        if (request.getAtsScore() != null) {
+            target.setAtsScore(request.getAtsScore());
         }
-        if (resume.getMatchPercentage() != null) {
-            target.setMatchPercentage(resume.getMatchPercentage());
+        if (request.getMatchPercentage() != null) {
+            target.setMatchPercentage(request.getMatchPercentage());
         }
 
         Resume saved = resumeRepository.save(target);
@@ -324,7 +338,7 @@ public class ResumeController {
 
     @GetMapping("/api/resume/builder/{id}")
     public ResponseEntity<?> getBuilderResume(
-            @PathVariable Long id,
+            @Positive(message = "Resume ID must be a positive number") @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
 
         if (principal == null) {
@@ -345,7 +359,8 @@ public class ResumeController {
     public ResponseEntity<?> getResumeHistory(@AuthenticationPrincipal UserPrincipal principal) {
 
         if (principal == null) {
-            return ResponseEntity.ok(java.util.Collections.emptyList());
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required to view resume history."));
         }
 
         // Return ONLY the authenticated user's resumes, newest first
@@ -438,7 +453,7 @@ public class ResumeController {
 
     @DeleteMapping("/api/resume/{id}")
     public ResponseEntity<?> deleteResume(
-            @PathVariable Long id,
+            @Positive(message = "Resume ID must be a positive number") @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
 
         if (principal == null) {
@@ -446,16 +461,10 @@ public class ResumeController {
                     .body(Map.of("message", "You must be logged in to delete a resume."));
         }
 
-        Resume resume = resumeRepository.findById(id).orElse(null);
+        Resume resume = resumeRepository.findByIdAndUserId(id, principal.getId()).orElse(null);
         if (resume == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("message", "Resume not found"));
-        }
-
-        // Ensure user can only delete their own resume
-        if (resume.getUser() == null || !resume.getUser().getId().equals(principal.getId())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Access denied: You cannot delete another user's resume."));
+                    .body(Map.of("message", "Resume not found or access denied."));
         }
 
         resumeRepository.delete(resume);

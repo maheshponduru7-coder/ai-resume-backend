@@ -21,6 +21,8 @@ import com.mahesh.ai_resume_backend.repository.UserRepository;
 import com.mahesh.ai_resume_backend.security.JwtUtils;
 import com.mahesh.ai_resume_backend.security.UserPrincipal;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -39,20 +41,13 @@ public class AuthController {
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<?> registerUser(@RequestBody SignupRequest request) {
-        String username = request.getUsername() != null ? request.getUsername().trim() : "";
-        String email = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : "";
-        String password = request.getPassword() != null ? request.getPassword().trim() : "";
+    public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest request) {
+        String username = request.getUsername().trim();
+        String email = request.getEmail().trim().toLowerCase();
+        String password = request.getPassword();
 
-        // Validations
-        if (username.length() < 3 || username.length() > 50) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username must be between 3 and 50 characters"));
-        }
         if (!email.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please provide a valid email address"));
-        }
-        if (password.length() < 6) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Password must be at least 6 characters long"));
         }
 
         if (userRepository.existsByUsernameIgnoreCase(username)) {
@@ -88,13 +83,9 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> loginUser(@RequestBody LoginRequest request) {
-        String identifier = request.getIdentifier() != null ? request.getIdentifier().trim() : "";
-        String password = request.getPassword() != null ? request.getPassword() : "";
-
-        if (identifier.isBlank() || password.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Username/email and password are required"));
-        }
+    public ResponseEntity<?> loginUser(@Valid @RequestBody LoginRequest request) {
+        String identifier = request.getIdentifier().trim();
+        String password = request.getPassword();
 
         User user = userRepository
                 .findByUsernameIgnoreCaseOrEmailIgnoreCase(identifier, identifier)
